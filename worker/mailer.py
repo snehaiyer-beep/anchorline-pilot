@@ -8,9 +8,21 @@ from email.message import EmailMessage
 from .config import env
 
 
+def blocked_recipients():
+    """Addresses the system must never email (NO_SEND_TO, comma-separated)."""
+    return {a.strip().lower() for a in env("NO_SEND_TO", "").split(",") if a.strip()}
+
+
 def send(to, subject, text, html=None, in_reply_to=None):
+    """Returns False (and sends nothing) if every recipient is on the NO_SEND_TO block-list."""
+    addrs = list(to) if isinstance(to, (list, tuple, set)) else [to]
+    block = blocked_recipients()
+    addrs = [a for a in addrs if a and a.strip().lower() not in block]
+    if not addrs:
+        print("send skipped: all recipients are on NO_SEND_TO")
+        return False
     m = EmailMessage()
-    to = ", ".join(to) if isinstance(to, (list, tuple, set)) else to
+    to = ", ".join(addrs)
     m["From"], m["To"], m["Subject"] = env("MAIL_USER", required=True), to, subject
     m["X-Anchorline-System"] = "1"  # lets the poller skip our own mail (reports, replies) and avoid loops
     if in_reply_to:
@@ -21,6 +33,7 @@ def send(to, subject, text, html=None, in_reply_to=None):
     with smtplib.SMTP_SSL(env("SMTP_HOST", "smtp.gmail.com"), int(env("SMTP_PORT", "465"))) as s:
         s.login(env("MAIL_USER", required=True), env("MAIL_APP_PASSWORD", required=True))
         s.send_message(m)
+    return True
 
 
 def fetch_recent(senders, days=3, folders=("INBOX", "[Gmail]/Spam")):

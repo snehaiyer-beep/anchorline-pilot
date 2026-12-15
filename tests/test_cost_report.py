@@ -56,3 +56,22 @@ def test_report_recipients_include_mentor_copies(monkeypatch):
                                {"email": "no@x.org", "can_receive_report": False}])
     assert report.recipients(db) == ["squad_1@pg27.mesaschool.co", "mentor@x.org"]
     assert report.recipients(FakeDB()) == ["squad_1@pg27.mesaschool.co"]
+
+
+def test_no_send_to_blocklist_never_emails_brief_address(monkeypatch):
+    from worker import mailer
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def login(self, *a): pass
+        def send_message(self, m): sent.append(m["To"])
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP_SSL", FakeSMTP)
+    monkeypatch.setenv("MAIL_USER", "me@x.org"); monkeypatch.setenv("MAIL_APP_PASSWORD", "x")
+    monkeypatch.setenv("NO_SEND_TO", "Squad_1@pg27.mesaschool.co")
+    assert mailer.send("squad_1@pg27.mesaschool.co", "s", "t") is False and not sent       # blocked entirely
+    assert mailer.send(["squad_1@pg27.mesaschool.co", "ok@x.org"], "s", "t") is True
+    assert sent == ["ok@x.org"]                                                            # only the allowed one

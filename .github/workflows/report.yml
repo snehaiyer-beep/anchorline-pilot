@@ -26,3 +26,4 @@ jobs:
           OVERRIDE_SENDER_EMAIL: ${{ secrets.OVERRIDE_SENDER_EMAIL }}
           REPORT_RECIPIENT_EMAIL: ${{ secrets.REPORT_RECIPIENT_EMAIL }}
           REQUIRE_AUTH: ${{ vars.REQUIRE_AUTH || 'lenient' }}
+          NO_SEND_TO: ${{ vars.NO_SEND_TO }}
