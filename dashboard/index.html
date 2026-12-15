@@ -100,6 +100,29 @@ function newsList(d,n){
   const ns=(d.news||[]).slice(0,n);
   return ns.length?ns.map(a=>`<div class="rule"><div style="flex:1"><b>${esc(a.ticker)}</b> <span class="chip ${a.status==='new'?'open':'closed'}">${esc(a.status==='new'?'queued for open':(a.reason||a.status).replace(/_/g,' '))}</span><div>${esc(a.headline)}</div><div class="meta mut" style="font-size:12px">${esc(a.source)} · ${dt(a.published_at)} · <a href="${safeUrl(a.url)}" target="_blank" rel="noopener">source ↗</a></div></div></div>`).join(''):empty('No news screened yet','The worker reads company news and filings all day; items that look like a real catalyst are queued for the US open.');
 }
+function guardCard(d){
+  const g=d.guardrails||[];
+  return `<div class="card"><h2>Guardrail check (computed from the real trades)</h2>${g.map(x=>`<div class="rule"><span class="pill ${x.ok?'ok':'bad'}">${x.ok?'✔ held':'✖ breached'}</span><div style="flex:1"><b>${esc(x.label)}</b><div class="mut" style="font-size:12px">Limit: ${esc(x.limit)}</div></div><b>${esc(x.actual)}</b></div>`).join('')}</div>`;
+}
+function catalysts(d){
+  const li=(t)=>`<div class="rule"><div style="flex:1"><b>${esc(t.ticker)}</b> <span class="${cls(t.pnl)}">${arrow(t.pnl)}${usd(t.pnl)} (${pct(t.pnl_pct)})</span><div class="mut" style="font-size:12px">${esc(t.rationale)} · <a href="${safeUrl(t.source_url)}" target="_blank" rel="noopener">source ↗</a></div></div></div>`;
+  return `<div class="two"><div class="card"><h2>Best news catalysts</h2>${(d.best||[]).map(li).join('')||empty('None yet','Appears after the first profitable closed trade.')}</div><div class="card"><h2>Worst news catalysts</h2>${(d.worst||[]).map(li).join('')||empty('None yet','Appears after the first losing closed trade.')}</div></div>`;
+}
+function ledger(d){
+  const ds=d.decisions||[];
+  if(!ds.length)return empty('No decisions yet','Every news item that reaches the AI is recorded here with its confidence, the risk checks and the outcome - including the ones that were not traded.');
+  return ds.map(a=>{const c=(a.decision&&a.decision.checks)||{},dec=a.decision||{},res=a.reason||a.status;
+    const chips=[['catalyst',c.catalyst_hits!=null?c.catalyst_hits+' keyword hit(s)':null],['source trust',c.source_trust],['confidence',c.confidence!=null?c.confidence+' (min '+c.min_confidence+')':null],['price',c.price?'$'+(+c.price).toFixed(2):null],['entry gate',c.entry_gate],['shares',c.qty],['order value',c.order_value?usd(c.order_value):null],['link status',c.url_status]].filter(x=>x[1]!=null&&x[1]!=='');
+    const ok=a.status==='traded';
+    return `<div class="trade"><div class="top"><div><span class="tk">${esc(a.ticker)}</span><span class="chip ${ok?'open':'closed'}">${esc(String(res).replace(/_/g,' '))}</span> <span class="mut">AI said ${esc(dec.action||'-')}</span></div><span class="mut" style="font-size:12px">${dt(a.created_at)}</span></div>
+    <div class="why">${esc(a.headline)}</div><div class="mut" style="font-size:13px">${esc(dec.reason||'')}</div>
+    <div class="meta" style="margin-top:6px">${chips.map(([k,v])=>`<span><b>${k}:</b> ${esc(v)}</span>`).join('')}<a href="${safeUrl(a.url)}" target="_blank" rel="noopener">news source ↗</a></div></div>`}).join('');
+}
+function howItWorks(){
+  const st=[['1 · News in','Company news and SEC filings are read all day. Every item keeps its source name and link.'],['2 · Trust score','Each source has a score that starts neutral and moves after every closed trade. Sources that keep leading us wrong count for less.'],['3 · AI screen','Cheap keyword filters first; only the best candidates go to the AI, in batches, to keep running cost tiny.'],['4 · Risk gate','Plain code, not the AI, decides: max 10% per stock, cash buffer, daily-loss pause, working link, liquidity.'],['5 · Paper order','A buy is placed in the Alpaca paper account with a protective stop-loss at the broker. No real money.'],['6 · Exit and learn','Every position is sold within 3 trading days. The result updates the source trust score.']];
+  return `<div class="card"><h2>How it works - from headline to exit</h2>${st.map(([a,b])=>`<div class="rule"><b style="min-width:150px">${a}</b><span>${b}</span></div>`).join('')}</div>
+  <div class="card"><h2>Email control and daily report</h2><div class="rule"><b style="min-width:150px">Rule overrides</b><span>Karthik can change the pilot's conditions by email. The system checks the sender, validates the values against hard limits, applies them from then on and confirms by email.</span></div><div class="rule"><b style="min-width:150px">Daily report</b><span>A short report is emailed at 14:00 UTC (7:30 PM IST) before the US open - also on quiet days, with the reason nothing was done.</span></div><div class="rule"><b style="min-width:150px">Always auditable</b><span>Every trade stores its news link, the written reason and the outcome of each risk check.</span></div></div>`;
+}
 function overview(d){
   const k=d.kpi;
   let h=`<div class="card hero"><div><div class="k">Portfolio value (NAV)</div><div class="big">${usd(k.nav)}</div>
@@ -109,21 +132,22 @@ function overview(d){
     <div class="kpis">${kpi('Cash',usd(k.cash))}${kpi('Open positions',k.openPositions)}${kpi('Realised P&L',arrow(k.realizedPnl)+usd(k.realizedPnl),cls(k.realizedPnl))}`;
   if(d.role!=='family')h+=kpi('Exposure',k.exposurePct.toFixed(1)+'%','',`<div class="bar"><i style="width:${Math.min(100,k.exposurePct)}%"></i></div>`)+kpi('Win rate',k.winRatePct==null?'-':k.winRatePct.toFixed(0)+'%')+kpi('Max drawdown',pct(k.maxDrawdownPct),cls(k.maxDrawdownPct));
   h+=`</div>`;
-  if(d.role==='anand')h+=`<div class="card"><h2>Guardrails in force</h2><div class="rule">✔ Every position is tied to a specific news event, with a checked source link</div><div class="rule">✔ No single stock above 10% of the portfolio</div><div class="rule">✔ Every position is sold within 3 trading days</div><div class="rule">✔ A cash buffer is always held; the account never runs out of cash</div></div>`;
+  if(d.role!=='family')h+=guardCard(d);
+  if(d.role==='anand')h+=catalysts(d);
   if(d.role==='karthik'){const ns=d.news||[],q=ns.filter(a=>a.status==='new').length;h+=`<div class="card"><h2>System activity</h2><div class="sub" style="margin:0 0 8px">${ns.length} recent news items screened · <b>${q}</b> queued for the next US open · ${k.completedTrades} trades completed. Latest items:</div>${newsList(d,5)}</div>`}
   if(d.positions)h+=`<div class="card"><h2>Open positions</h2>${table(['Ticker','Market value'],d.positions.map(p=>[`<b>${esc(p.ticker)}</b>`,usd(p.value??+p.market_value)]),'No open positions. Cash is being preserved until a qualified news event appears.')}</div>`;
   if(d.trades&&d.role!=='karthik')h+=`<div class="card"><h2>Recent trades${d.role==='family'?' (your share)':''}</h2>${tradeCards(d.trades.slice(0,10),false)}</div>`;
   return h;
 }
-function tradesTab(d){return `<div class="card"><h2>Trade log with rationale</h2>${tradeCards(d.trades||[],true)}</div>`}
+function tradesTab(d){return `<div class="card"><h2>Trade log with rationale</h2>${tradeCards(d.trades||[],true)}</div><div class="card"><h2>Decision ledger - every AI decision and its risk checks</h2>${ledger(d)}</div>`}
 function reasoning(d){
   const rs=Object.entries(d.reasons||{}).sort((a,b)=>b[1]-a[1]),tot=rs.reduce((a,b)=>a+b[1],0)||1;
   return `<div class="two"><div class="card"><h2>Why news items were or were not traded</h2>${rs.length?rs.map(([k,v])=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${esc(k.replace(/_/g,' '))}</span><b>${v}</b></div><div class="bar"><i style="width:${v/tot*100}%"></i></div></div>`).join(''):empty('No news screened yet','The worker ingests news while the US market is open (about 8:00 PM – 2:30 AM IST).')}</div>
-  <div class="card" style="grid-column:1/-1"><h2>Latest news screened</h2>${newsList(d,15)}</div><div class="card"><h2>Source trust (learned from closed trades)</h2>${table(['Source','Trust','Wins','Losses'],(d.trust||[]).map(s=>[esc(s.source),`<b>${(+s.trust).toFixed(2)}</b><div class="bar"><i style="width:${+s.trust*100}%"></i></div>`,s.wins,s.losses]),'No source has closed a trade yet. Every source starts with a neutral prior; trust moves after each closed trade.')}</div></div>`;
+  <div class="card" style="grid-column:1/-1"><h2>Latest news screened</h2>${newsList(d,15)}</div><div class="card"><h2>Source trust (learned from closed trades)</h2>${table(['Source','Trust','News seen','Wins','Losses'],(d.trust||[]).map(s=>[esc(s.source)+(s.prior?' <span class="chip closed">starting score</span>':''),`<b>${(+s.trust).toFixed(2)}</b><div class="bar"><i style="width:${+s.trust*100}%"></i></div>`,s.seen||0,s.wins,s.losses]),'No sources seen yet. Every source starts with a prior score; trust moves after each closed trade.')}</div></div>`;
 }
 function system(d){
-  return `<div class="two"><div class="card"><h2>Daily running cost</h2>${table(['Day','LLM calls','Tokens','Est. cost'],d.cost.map(c=>[c.day,c.calls,c.tokens.toLocaleString(),'$'+c.cost.toFixed(4)]),'No model calls yet.')}<p class="mut" style="margin-bottom:0">API calls: ${d.api.slice(0,8).map(a=>esc(a.day)+' '+esc(a.provider)+' '+a.calls).join(' · ')||'none yet'}</p></div>
-  <div class="card"><h2>Active rule overrides</h2>${table(['Rule','Value','Updated'],d.rules.map(r=>[esc(r.key),`<code>${esc(JSON.stringify(r.value))}</code>`,dt(r.updated_at)]),'No overrides active. Defaults apply: max 10% per stock, 3-day hold.')}</div></div>
+  return `<div class="two"><div class="card"><h2>Daily running cost</h2>${table(['Day','LLM calls','Tokens','Est. cost'],d.cost.map(c=>[c.day,c.calls,c.tokens.toLocaleString(),'$'+c.cost.toFixed(4)+' <span class="mut">(₹'+(c.cost*88).toFixed(2)+')</span>']),'No model calls yet.')}<p class="mut" style="margin-bottom:0">API calls: ${d.api.slice(0,8).map(a=>esc(a.day)+' '+esc(a.provider)+' '+a.calls).join(' · ')||'none yet'}</p></div>
+  <div class="card"><h2>Rules in force</h2>${(d.policy||[]).map(r=>`<div class="rule"><div style="flex:1"><b>${esc(r.label)}</b><div class="mut" style="font-size:12px">${esc(r.note)}${r.override?' · changed by email '+dt(r.updated_at)+' (default '+esc(JSON.stringify(r.default))+')':''}</div></div><span class="pill ${r.override?'warn':''}">${esc(JSON.stringify(r.value))}${r.override?' · override':''}</span></div>`).join('')}</div></div>
   <div class="card"><h2>Override email audit log</h2>${table(['Received','Sender','Subject','Status','Detail'],d.overrides.map(o=>[dt(o.received_at),esc(o.sender),esc(o.subject),`<span class="chip ${o.status==='applied'?'open':'closed'}">${esc(o.status)}</span>`,esc(o.reason||JSON.stringify(o.parsed||{}))]),'No override emails received yet.')}</div>
   <div class="card"><h2>Mentor access</h2><p class="mut" style="margin-top:0">Add an email to receive a copy of the daily report. Tick the second box only if this address may also send rule-override emails.</p>
   ${table(['Email','Gets report','Can override','Added',''],d.extra.map(x=>[esc(x.email),x.can_receive_report?'yes':'no',x.can_send_override?'<b class="neg">yes</b>':'no',dt(x.added_at),`<button class="sm" data-rm="${esc(x.email)}">Remove</button>`]),'No extra addresses added.')}
@@ -137,9 +161,9 @@ function render(d){
   let st='';if(d.heartbeats&&d.heartbeats.length){const last=d.heartbeats.reduce((a,b)=>new Date(b.ts)>new Date(a.ts)?b:a),m=(Date.now()-new Date(last.ts))/6e4;
     st=`<span class="pill ${last.ok&&m<45?'ok':'bad'}">${last.ok&&m<45?'● Worker healthy':'● Worker needs attention'} · ${ago(last.ts)}</span>`}
   $('#status').innerHTML=st;
-  const tabs=d.role==='karthik'?[['overview','Overview'],['trades','Trades & reasons'],['learning','News & learning'],['system','System & controls']]:[['overview','Overview']];
+  const tabs=d.role==='karthik'?[['overview','Overview'],['trades','Trades & reasons'],['learning','News & learning'],['system','System & controls'],['how','How it works']]:[['overview','Overview'],['how','How it works']];
   let h=tabs.length>1?`<nav class="tabs" role="tablist">${tabs.map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${k===TAB}">${n}</button>`).join('')}</nav>`:'';
-  h+=TAB==='trades'&&d.role==='karthik'?tradesTab(d):TAB==='learning'&&d.role==='karthik'?reasoning(d):TAB==='system'&&d.role==='karthik'?system(d):overview(d);
+  h+=TAB==='how'?howItWorks():TAB==='trades'&&d.role==='karthik'?tradesTab(d):TAB==='learning'&&d.role==='karthik'?reasoning(d):TAB==='system'&&d.role==='karthik'?system(d):overview(d);
   h+=`<div class="foot">Paper trading only · no real money · not investment advice</div>`;
   if(d.demo)h='<div class="card" style="background:var(--warnbg);border-color:var(--warn);color:var(--warn)"><b>SIMULATION - not the live account.</b> '+esc(d.demoNote||'')+'</div>'+h;
   app.innerHTML=h;hover(d.series||[]);

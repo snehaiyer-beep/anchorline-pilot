@@ -25,6 +25,7 @@ class Engine:
     def __init__(self, db, alp):
         self.db, self.alp = db, alp
         self.log = {}
+        self._dec, self._chk = {}, {}  # per-article decision + risk-check record (audit ledger)
 
     # ---------- main ----------
     def run(self):
@@ -230,6 +231,10 @@ class Engine:
             act, conf, why = res.get(n, ("HOLD", 0.0, "no_response"))
             dec = {"action": act, "confidence": conf, "reason": why}
             db.update("articles", {"id": a["id"]}, {"decision": dec})
+            self._dec[a["id"]] = dec
+            self._chk[a["id"]] = {"catalyst_hits": a.get("cat_score"), "price": a["_px"],
+                                  "source_trust": round(trust.get(a["source"], prior_trust(a["source"])), 2),
+                                  "confidence": round(conf, 2), "min_confidence": r["min_confidence"]}
             if act == "SELL" and conf >= 0.7:
                 for t in db.select("trades", status="eq.open", ticker=f"eq.{a['ticker']}"):
                     if self.pos.get(a["ticker"]):
@@ -242,10 +247,13 @@ class Engine:
             tr = trust.get(a["source"], prior_trust(a["source"]))
             blocked = risk.entry_blocked(a["ticker"], conf, r, in_cooldown=False, daily_loss_pct=daily_loss_pct,
                                          kill=kill, **st)
+            self._chk[a["id"]]["entry_gate"] = blocked or "pass"
             if blocked:
                 self.mark(a, "skipped", blocked)
                 continue
             qty = risk.size_position(self.equity, self.cash, a["_px"], 0.0, conf, tr, r, gross)
+            self._chk[a["id"]].update(qty=qty, max_position_pct=min(R.HARD_MAX_POS_PCT, r["max_position_pct"]),
+                                      order_value=round(qty * a["_px"] * risk.SLIPPAGE, 2))
             if qty < 1:
                 self.mark(a, "skipped", "size_zero")
                 continue
@@ -254,6 +262,7 @@ class Engine:
                 self.mark(a, "skipped", "cash_buffer")
                 continue
             code = prefilter.check_url(a["url"])  # re-verify right before ordering
+            self._chk[a["id"]].update(cash_buffer="ok", url_status=code)
             if not prefilter.url_ok(code):
                 self.mark(a, "skipped", f"url_dead_{code}")
                 continue
@@ -285,4 +294,7 @@ class Engine:
         return True
 
     def mark(self, a, status, reason):
-        self.db.update("articles", {"id": a["id"]}, {"status": status, "reason": reason})
+        vals = {"status": status, "reason": reason}
+        if a["id"] in self._dec:  # attach the risk-check record so every decision is auditable
+            vals["decision"] = self._dec[a["id"]] | {"checks": self._chk.get(a["id"], {}), "result": reason}
+        self.db.update("articles", {"id": a["id"]}, vals)
