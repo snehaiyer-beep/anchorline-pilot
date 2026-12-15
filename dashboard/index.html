@@ -175,7 +175,7 @@ function overview(d){
   const k=d.kpi;
   let h=`<div class="card hero"><div><div class="k">Portfolio value (NAV)</div><div class="big">${usd(k.nav)}</div>
     <div class="sub"><span class="pill ${k.totalReturnPct>0?'ok':k.totalReturnPct<0?'bad':''}">${arrow(k.totalReturnPct)}${pct(k.totalReturnPct)} since start</span></div>
-    <div style="display:flex;gap:14px;align-items:center;margin-top:16px">${ringSvg(k.completedTrades,20)}<div><b>${k.completedTrades} / 20</b> completed trades<div class="mut" style="font-size:12px">${k.openPositions} open · target for the pilot</div></div></div></div></div>
+    <div style="display:flex;gap:14px;align-items:center;margin-top:16px">${ringSvg(k.completedTrades,20)}<div><b>${k.completedTrades} / 20</b> completed trades<div class="mut" style="font-size:12px">${k.openPositions} open · target for the pilot</div></div></div></div>
     <div>${chart(d.series)}</div></div>
     ${pilotClock(d)}<div class="kpis">${kpi('Cash',usd(k.cash),'',`<div class="mut" style="font-size:12px">${(k.nav?k.cash/k.nav*100:100).toFixed(0)}% of NAV · buffer 10%</div><div class="gauge"><i style="width:${Math.min(100,k.nav?k.cash/k.nav*100:100)}%"></i><u style="left:10%"></u></div>`)}${kpi('Open positions',k.openPositions)}${kpi('Realised P&L',arrow(k.realizedPnl)+usd(k.realizedPnl),cls(k.realizedPnl))}`;
   if(d.role!=='family')h+=kpi('Exposure',k.exposurePct.toFixed(1)+'%','',`<div class="bar"><i style="width:${Math.min(100,k.exposurePct)}%"></i></div>`)+kpi('Win rate',k.winRatePct==null?'-':k.winRatePct.toFixed(0)+'%')+kpi('Max drawdown',pct(k.maxDrawdownPct),cls(k.maxDrawdownPct));
