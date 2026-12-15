@@ -40,7 +40,10 @@ class Engine:
                                         "last_equity": last_eq})
         self.reconcile()
         if not alp.clock()["is_open"]:
-            return {"skipped": "market_closed"}
+            try:  # read the news while closed so candidates are queued for the open
+                return {"skipped": "market_closed", "news_queued": self.ingest()}
+            except Exception as e:  # never let a news hiccup fail the heartbeat
+                return {"skipped": "market_closed", "news_error": str(e)[:120]}
         start = (now_et - timedelta(days=10)).date().isoformat()
         self.cal = alp.calendar(start, (now_et + timedelta(days=10)).date().isoformat())
         self.exits(now_et)
@@ -131,6 +134,24 @@ class Engine:
             if o["status"] in LIVE:
                 return
 
+    # ---------- news ingest (runs all day, also before the US open) ----------
+    def ingest(self):
+        db, alp = self.db, self.alp
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        rows = []
+        for it in news.fetch_all(alp):
+            if it["published_at"] and datetime.fromisoformat(it["published_at"].replace("Z", "+00:00")) < cutoff:
+                continue
+            if not re.match(r"^[A-Z]{1,5}$", it["ticker"]):
+                continue
+            cs = prefilter.catalyst_score(it["headline"], it["summary"])
+            rows.append({k: it[k] for k in ("source", "ticker", "headline", "summary", "url", "published_at",
+                         "dedupe_hash")} | {"cat_score": cs, "status": "new" if cs else "filtered",
+                         "reason": None if cs else "no_catalyst"})
+        if rows:
+            db.insert("articles", rows, on_conflict="dedupe_hash", ignore=True)
+        return len(rows)
+
     # ---------- entries ----------
     def trust_map(self):
         return {r["source"]: float(r["trust"]) for r in self.db.select("source_trust")}
@@ -153,17 +174,7 @@ class Engine:
             return blocked
 
         cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
-        rows = []
-        for it in news.fetch_all(alp):
-            if it["published_at"] and datetime.fromisoformat(it["published_at"].replace("Z", "+00:00")) < cutoff:
-                continue
-            if not re.match(r"^[A-Z]{1,5}$", it["ticker"]):
-                continue
-            cs = prefilter.catalyst_score(it["headline"], it["summary"])
-            rows.append({k: it[k] for k in ("source", "ticker", "headline", "summary", "url", "published_at",
-                         "dedupe_hash")} | {"cat_score": cs, "status": "new" if cs else "filtered",
-                         "reason": None if cs else "no_catalyst"})
-        db.insert("articles", rows, on_conflict="dedupe_hash", ignore=True)
+        self.ingest()
         # all still-unscored articles (includes retries after an LLM error)
         fresh = db.select("articles", status="eq.new", created_at=f"gte.{cutoff.isoformat()}",
                           order="created_at.desc", limit=60)

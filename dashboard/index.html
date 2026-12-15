@@ -96,6 +96,10 @@ function tradeCards(ts,full){
     <div class="meta"><span>Entry ${dt(t.entry_at)}</span><span>Exit ${dt(t.exit_at)}</span>${full&&t.exit_reason?`<span>Exit reason: ${esc(t.exit_reason)}</span>`:''}${full&&t.source?`<span>Source: ${esc(t.source)}</span>`:''}<a href="${safeUrl(t.source_url)}" target="_blank" rel="noopener">View news source ↗</a></div></div>`}).join('');
 }
 const kpi=(k,v,c='',extra='')=>`<div class="card"><div class="k">${k}</div><div class="v ${c}">${v}</div>${extra}</div>`;
+function newsList(d,n){
+  const ns=(d.news||[]).slice(0,n);
+  return ns.length?ns.map(a=>`<div class="rule"><div style="flex:1"><b>${esc(a.ticker)}</b> <span class="chip ${a.status==='new'?'open':'closed'}">${esc(a.status==='new'?'queued for open':(a.reason||a.status).replace(/_/g,' '))}</span><div>${esc(a.headline)}</div><div class="meta mut" style="font-size:12px">${esc(a.source)} · ${dt(a.published_at)} · <a href="${safeUrl(a.url)}" target="_blank" rel="noopener">source ↗</a></div></div></div>`).join(''):empty('No news screened yet','The worker reads company news and filings all day; items that look like a real catalyst are queued for the US open.');
+}
 function overview(d){
   const k=d.kpi;
   let h=`<div class="card hero"><div><div class="k">Portfolio value (NAV)</div><div class="big">${usd(k.nav)}</div>
@@ -106,6 +110,7 @@ function overview(d){
   if(d.role!=='family')h+=kpi('Exposure',k.exposurePct.toFixed(1)+'%','',`<div class="bar"><i style="width:${Math.min(100,k.exposurePct)}%"></i></div>`)+kpi('Win rate',k.winRatePct==null?'-':k.winRatePct.toFixed(0)+'%')+kpi('Max drawdown',pct(k.maxDrawdownPct),cls(k.maxDrawdownPct));
   h+=`</div>`;
   if(d.role==='anand')h+=`<div class="card"><h2>Guardrails in force</h2><div class="rule">✔ Every position is tied to a specific news event, with a checked source link</div><div class="rule">✔ No single stock above 10% of the portfolio</div><div class="rule">✔ Every position is sold within 3 trading days</div><div class="rule">✔ A cash buffer is always held; the account never runs out of cash</div></div>`;
+  if(d.role==='karthik'){const ns=d.news||[],q=ns.filter(a=>a.status==='new').length;h+=`<div class="card"><h2>System activity</h2><div class="sub" style="margin:0 0 8px">${ns.length} recent news items screened · <b>${q}</b> queued for the next US open · ${k.completedTrades} trades completed. Latest items:</div>${newsList(d,5)}</div>`}
   if(d.positions)h+=`<div class="card"><h2>Open positions</h2>${table(['Ticker','Market value'],d.positions.map(p=>[`<b>${esc(p.ticker)}</b>`,usd(p.value??+p.market_value)]),'No open positions. Cash is being preserved until a qualified news event appears.')}</div>`;
   if(d.trades&&d.role!=='karthik')h+=`<div class="card"><h2>Recent trades${d.role==='family'?' (your share)':''}</h2>${tradeCards(d.trades.slice(0,10),false)}</div>`;
   return h;
@@ -114,7 +119,7 @@ function tradesTab(d){return `<div class="card"><h2>Trade log with rationale</h2
 function reasoning(d){
   const rs=Object.entries(d.reasons||{}).sort((a,b)=>b[1]-a[1]),tot=rs.reduce((a,b)=>a+b[1],0)||1;
   return `<div class="two"><div class="card"><h2>Why news items were or were not traded</h2>${rs.length?rs.map(([k,v])=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${esc(k.replace(/_/g,' '))}</span><b>${v}</b></div><div class="bar"><i style="width:${v/tot*100}%"></i></div></div>`).join(''):empty('No news screened yet','The worker ingests news while the US market is open (about 8:00 PM – 2:30 AM IST).')}</div>
-  <div class="card"><h2>Source trust (learned from closed trades)</h2>${table(['Source','Trust','Wins','Losses'],(d.trust||[]).map(s=>[esc(s.source),`<b>${(+s.trust).toFixed(2)}</b><div class="bar"><i style="width:${+s.trust*100}%"></i></div>`,s.wins,s.losses]),'No source has closed a trade yet. Every source starts with a neutral prior; trust moves after each closed trade.')}</div></div>`;
+  <div class="card" style="grid-column:1/-1"><h2>Latest news screened</h2>${newsList(d,15)}</div><div class="card"><h2>Source trust (learned from closed trades)</h2>${table(['Source','Trust','Wins','Losses'],(d.trust||[]).map(s=>[esc(s.source),`<b>${(+s.trust).toFixed(2)}</b><div class="bar"><i style="width:${+s.trust*100}%"></i></div>`,s.wins,s.losses]),'No source has closed a trade yet. Every source starts with a neutral prior; trust moves after each closed trade.')}</div></div>`;
 }
 function system(d){
   return `<div class="two"><div class="card"><h2>Daily running cost</h2>${table(['Day','LLM calls','Tokens','Est. cost'],d.cost.map(c=>[c.day,c.calls,c.tokens.toLocaleString(),'$'+c.cost.toFixed(4)]),'No model calls yet.')}<p class="mut" style="margin-bottom:0">API calls: ${d.api.slice(0,8).map(a=>esc(a.day)+' '+esc(a.provider)+' '+a.calls).join(' · ')||'none yet'}</p></div>

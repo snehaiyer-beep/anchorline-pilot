@@ -72,7 +72,7 @@ module.exports = async (req, res) => {
         sb("source_trust?select=source,trust,wins,losses,trades&order=trust.desc"),
         sb("heartbeats?select=ts,ok,note&order=ts.desc&limit=5"),
         sb("reports?select=day,sent_at,subject&order=day.desc&limit=10"),
-        sb("articles?select=status,reason&order=created_at.desc&limit=1000"),
+        sb("articles?select=status,reason,headline,source,ticker,url,published_at,cat_score&order=created_at.desc&limit=1000"),
         sb("extra_emails?select=email,can_receive_report,can_send_override,added_at&order=added_at.asc").catch(() => []),
       ]);
       const byDay = {};
@@ -83,7 +83,8 @@ module.exports = async (req, res) => {
       }
       const reasons = {};
       for (const a of arts) reasons[`${a.status}: ${a.reason || ""}`] = (reasons[`${a.status}: ${a.reason || ""}`] || 0) + 1;
-      Object.assign(out, { trades, positions, overrides, rules, trust, heartbeats: hb, reports, reasons, api, extra,
+      const news = arts.slice(0, 25);
+      Object.assign(out, { news, trades, positions, overrides, rules, trust, heartbeats: hb, reports, reasons, api, extra,
         cost: Object.values(byDay).sort((a, b) => (a.day < b.day ? 1 : -1)) });
     }
     res.status(200).json(out);
