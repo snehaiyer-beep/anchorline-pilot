@@ -89,6 +89,12 @@ module.exports = async (req, res) => {
     };
 
     out.guardrails = guardrails(trades, nums);
+    const etDay = (iso) => new Date(new Date(iso).getTime() - 5 * 3600e3).toISOString().slice(0, 10);
+    out.daily = {};
+    for (const t of trades) {
+      if (t.entry_at) { const k = etDay(t.entry_at); (out.daily[k] ||= { opened: 0, closed: 0 }).opened++; }
+      if (t.exit_at) { const k = etDay(t.exit_at); (out.daily[k] ||= { opened: 0, closed: 0 }).closed++; }
+    }
     if (role === "anand") {
       const cl = closed.slice().sort((a, b) => +b.pnl - +a.pnl);
       const pick = (t) => ({ ticker: t.ticker, pnl: +t.pnl, pnl_pct: +t.pnl_pct, rationale: t.rationale, source_url: t.source_url });
