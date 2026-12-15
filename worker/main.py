@@ -68,4 +68,10 @@ if __name__ == "__main__":
                 cycle()
             except Exception as e:
                 print("cycle error:", e)
+            now = datetime.now(timezone.utc)
+            if now.hour >= 14 and now.weekday() < 5:  # backup for the scheduled report; send_daily is once-per-day
+                try:
+                    print(report.send_daily(DB(), Alpaca()))
+                except Exception as e:
+                    print("report error:", e)
             time.sleep(300)
