@@ -10,6 +10,7 @@ from .config import env
 
 def send(to, subject, text, html=None, in_reply_to=None):
     m = EmailMessage()
+    to = ", ".join(to) if isinstance(to, (list, tuple, set)) else to
     m["From"], m["To"], m["Subject"] = env("MAIL_USER", required=True), to, subject
     if in_reply_to:
         m["In-Reply-To"] = m["References"] = in_reply_to

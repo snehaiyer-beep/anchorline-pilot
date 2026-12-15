@@ -64,7 +64,7 @@ module.exports = async (req, res) => {
       out.trades = trades.map((t) => ({ ticker: t.ticker, status: t.status, entry_at: t.entry_at, exit_at: t.exit_at,
         pnl: t.pnl == null ? null : +t.pnl * f, pnl_pct: t.pnl_pct, rationale: t.rationale, source_url: t.source_url }));
     } else {
-      const [overrides, rules, usage, api, trust, hb, reports, arts] = await Promise.all([
+      const [overrides, rules, usage, api, trust, hb, reports, arts, extra] = await Promise.all([
         sb("overrides?select=received_at,sender,subject,status,reason,parsed&order=received_at.desc&limit=50"),
         sb("active_rules?select=key,value,updated_at"),
         sb("llm_usage?select=ts,tokens_in,tokens_out,cost_usd&order=ts.desc&limit=5000"),
@@ -73,6 +73,7 @@ module.exports = async (req, res) => {
         sb("heartbeats?select=ts,ok,note&order=ts.desc&limit=5"),
         sb("reports?select=day,sent_at,subject&order=day.desc&limit=10"),
         sb("articles?select=status,reason&order=created_at.desc&limit=1000"),
+        sb("extra_emails?select=email,can_receive_report,can_send_override,added_at&order=added_at.asc").catch(() => []),
       ]);
       const byDay = {};
       for (const u of usage) {
@@ -82,7 +83,7 @@ module.exports = async (req, res) => {
       }
       const reasons = {};
       for (const a of arts) reasons[`${a.status}: ${a.reason || ""}`] = (reasons[`${a.status}: ${a.reason || ""}`] || 0) + 1;
-      Object.assign(out, { trades, positions, overrides, rules, trust, heartbeats: hb, reports, reasons, api,
+      Object.assign(out, { trades, positions, overrides, rules, trust, heartbeats: hb, reports, reasons, api, extra,
         cost: Object.values(byDay).sort((a, b) => (a.day < b.day ? 1 : -1)) });
     }
     res.status(200).json(out);

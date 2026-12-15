@@ -10,7 +10,18 @@ from . import rules as R
 
 def sender_allowed(from_header, allowed):
     addr = parseaddr(from_header or "")[1].strip().lower()
-    return bool(allowed) and addr == allowed.strip().lower()
+    allowed = [allowed] if isinstance(allowed, str) else list(allowed or [])
+    return bool(addr) and addr in {a.strip().lower() for a in allowed if a}
+
+
+def allowed_senders(db):
+    """The configured override sender plus any extra addresses opted in on the dashboard."""
+    base = C.env("OVERRIDE_SENDER_EMAIL", required=True)
+    try:
+        extra = [r["email"] for r in db.select("extra_emails") if r.get("can_send_override")]
+    except Exception:  # table not created yet -> base sender only
+        extra = []
+    return [base] + extra
 
 
 def auth_check(msg, mode=None):
@@ -99,5 +110,4 @@ def process(db, msgs, allowed, reply=mailer.send):
 
 
 def poll(db):
-    allowed = C.env("OVERRIDE_SENDER_EMAIL", required=True)
-    return process(db, mailer.fetch_recent(), allowed)
+    return process(db, mailer.fetch_recent(), allowed_senders(db))

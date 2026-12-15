@@ -47,3 +47,12 @@ def test_prefilter_and_dedupe():
     assert prefilter.catalyst_score("Local weather update") == 0
     assert news.norm_hash("Acme BEATS estimates!", "ACM") == news.norm_hash("acme beats estimates", "ACM")
     assert prefilter.url_ok(200) and prefilter.url_ok(403) and not prefilter.url_ok(404) and not prefilter.url_ok(0)
+
+
+def test_report_recipients_include_mentor_copies(monkeypatch):
+    monkeypatch.setenv("REPORT_RECIPIENT_EMAIL", "squad_1@pg27.mesaschool.co")
+    db = FakeDB()
+    db.insert("extra_emails", [{"email": "mentor@x.org", "can_receive_report": True},
+                               {"email": "no@x.org", "can_receive_report": False}])
+    assert report.recipients(db) == ["squad_1@pg27.mesaschool.co", "mentor@x.org"]
+    assert report.recipients(FakeDB()) == ["squad_1@pg27.mesaschool.co"]

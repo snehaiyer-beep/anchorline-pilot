@@ -84,3 +84,21 @@ def test_ban_add_and_reset():
 def test_heuristic_fallback():
     assert overrides.heuristic_parse("Please reduce max position to 5%")["set"]["max_position_pct"] == 0.05
     assert overrides.heuristic_parse("pause trading today")["set"]["trading_paused"] is True
+
+
+def test_extra_override_sender_only_when_opted_in(monkeypatch):
+    monkeypatch.setenv("OVERRIDE_SENDER_EMAIL", ALLOWED)
+    db = FakeDB()
+    db.insert("extra_emails", [{"email": "mentor@x.org", "can_receive_report": True, "can_send_override": False},
+                               {"email": "tester@x.org", "can_receive_report": False, "can_send_override": True}])
+    allowed = overrides.allowed_senders(db)
+    assert allowed == [ALLOWED, "tester@x.org"]          # report-only mentor cannot override
+    assert overrides.sender_allowed("Tester <tester@x.org>", allowed)
+    assert not overrides.sender_allowed("mentor@x.org", allowed)
+
+
+def test_override_from_opted_in_extra_sender_is_applied(monkeypatch):
+    db = FakeDB()
+    monkeypatch.setattr(llm, "parse_override", lambda *_: {"set": {"trading_paused": True}})
+    overrides.process(db, [mail("tester@x.org", "pause", mid="<2@x>")], [ALLOWED, "tester@x.org"], reply=lambda *a, **k: None)
+    assert db.t["overrides"][0]["status"] == "applied"

@@ -87,6 +87,16 @@ def build(d):
     return f"Anchorline daily report - {d['date']}", text, htm
 
 
+def recipients(db):
+    """Configured recipient plus any mentor addresses added on the dashboard."""
+    base = C.env("REPORT_RECIPIENT_EMAIL", required=True)
+    try:
+        extra = [r["email"] for r in db.select("extra_emails") if r.get("can_receive_report")]
+    except Exception:  # table not created yet
+        extra = []
+    return list(dict.fromkeys([base] + extra))
+
+
 def send_daily(db, alp, force=False):
     today = datetime.now(ET).date().isoformat()
     if not force and today not in alp.calendar(today, today):
@@ -94,6 +104,6 @@ def send_daily(db, alp, force=False):
     if not force and db.select("reports", day=f"eq.{today}"):
         return "already_sent"
     subject, text, htm = build(gather(db, today))
-    mailer.send(C.env("REPORT_RECIPIENT_EMAIL", required=True), subject, text, htm)
+    mailer.send(recipients(db), subject, text, htm)
     db.insert("reports", {"day": today, "subject": subject, "body": text}, on_conflict="day", merge=True)
     return "sent"

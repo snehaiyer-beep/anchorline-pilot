@@ -57,9 +57,24 @@ function render(d){
     <div class="card"><h2>Override email audit log</h2>${table(['Received','Sender','Subject','Status','Detail'],d.overrides.map(o=>[dt(o.received_at),esc(o.sender),esc(o.subject),esc(o.status),esc(o.reason||JSON.stringify(o.parsed||{}))]))}</div>
     <div class="card"><h2>Source trust</h2>${table(['Source','Trust','W','L'],d.trust.map(s=>[esc(s.source),(+s.trust).toFixed(3),s.wins,s.losses]))}</div>
     <div class="card"><h2>Why items were (not) traded</h2>${table(['Outcome','Count'],Object.entries(d.reasons).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[esc(k),v]))}</div>
+    <div class="card"><h2>Mentor access</h2>
+    <p class="mut">Add an email to receive a copy of the daily report. Tick the second box only if this address should also be allowed to send rule-override emails (otherwise overrides are accepted only from the configured sender).</p>
+    ${table(['Email','Gets report','Can override','Added',''],d.extra.map(x=>[esc(x.email),x.can_receive_report?'yes':'no',x.can_send_override?'<b class="neg">yes</b>':'no',dt(x.added_at),`<button data-rm="${esc(x.email)}">Remove</button>`]))}
+    <form id="mf" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input id="me" type="email" placeholder="mentor@example.com" required style="min-width:230px">
+      <label><input id="mr" type="checkbox" checked> receive daily report</label>
+      <label><input id="mo" type="checkbox"> allow rule overrides from this address</label>
+      <button>Add</button> <span id="mm" class="mut"></span></form></div>
     <div class="card"><h2>Worker health</h2>${table(['Heartbeat','OK','Note'],d.heartbeats.map(x=>[dt(x.ts),x.ok?'yes':'<b class="neg">NO</b>',esc(x.note)]))}
     <p class="mut">Reports sent: ${d.reports.map(r=>esc(r.day)).join(', ')||'none yet'}</p></div>`;}
   app.innerHTML=h;
+  if(d.role==='karthik'){
+    const call=async body=>{const r=await fetch('/api/mentor?t='+encodeURIComponent(new URLSearchParams(location.search).get('t')),
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
+      if(!r.ok){$('#mm').textContent=j.error;return}load(new URLSearchParams(location.search).get('t'))};
+    $('#mf').onsubmit=e=>{e.preventDefault();call({action:'add',email:$('#me').value,report:$('#mr').checked,override:$('#mo').checked})};
+    app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>call({action:'remove',email:b.dataset.rm}));
+  }
 }
 async function load(t){
   const r=await fetch('/api/data?t='+encodeURIComponent(t)),j=await r.json();
