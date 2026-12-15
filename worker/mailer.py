@@ -1,0 +1,41 @@
+"""SMTP send + IMAP read (Gmail app password). Reads never change mailbox state (BODY.PEEK)."""
+import email
+import imaplib
+import smtplib
+from datetime import date, timedelta
+from email.message import EmailMessage
+
+from .config import env
+
+
+def send(to, subject, text, html=None, in_reply_to=None):
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = env("MAIL_USER", required=True), to, subject
+    if in_reply_to:
+        m["In-Reply-To"] = m["References"] = in_reply_to
+    m.set_content(text)
+    if html:
+        m.add_alternative(html, subtype="html")
+    with smtplib.SMTP_SSL(env("SMTP_HOST", "smtp.gmail.com"), int(env("SMTP_PORT", "465"))) as s:
+        s.login(env("MAIL_USER", required=True), env("MAIL_APP_PASSWORD", required=True))
+        s.send_message(m)
+
+
+def fetch_recent(days=3, folders=("INBOX", "[Gmail]/Spam")):
+    """Recent messages (oldest first). Spam is included so a mis-filed override is never missed."""
+    out = []
+    since = (date.today() - timedelta(days=days)).strftime("%d-%b-%Y")
+    imap = imaplib.IMAP4_SSL(env("IMAP_HOST", "imap.gmail.com"))
+    imap.login(env("MAIL_USER", required=True), env("MAIL_APP_PASSWORD", required=True))
+    try:
+        for f in folders:
+            if imap.select(f'"{f}"', readonly=True)[0] != "OK":
+                continue
+            _, ids = imap.search(None, "SINCE", since)
+            for i in ids[0].split():
+                _, data = imap.fetch(i, "(BODY.PEEK[])")
+                out.append(email.message_from_bytes(data[0][1]))
+    finally:
+        imap.logout()
+    out.sort(key=lambda m: email.utils.parsedate_to_datetime(m["Date"]).timestamp() if m["Date"] else 0)
+    return out

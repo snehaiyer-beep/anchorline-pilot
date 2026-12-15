@@ -1,0 +1,31 @@
+name: trading-cycle
+on:
+  schedule:
+    - cron: "*/5 14-21 * * 1-5"   # every 5 min across US market hours (worker checks the Alpaca clock itself)
+    - cron: "*/30 * * * *"        # off-hours: poll override email + heartbeat (cheap)
+  workflow_dispatch: {}
+concurrency: { group: anchorline-cycle, cancel-in-progress: false }
+jobs:
+  cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python -m worker.main cycle
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          OVERRIDE_SENDER_EMAIL: ${{ secrets.OVERRIDE_SENDER_EMAIL }}
+          REPORT_RECIPIENT_EMAIL: ${{ secrets.REPORT_RECIPIENT_EMAIL }}
+          REQUIRE_AUTH: ${{ vars.REQUIRE_AUTH || 'lenient' }}
+          KILL_SWITCH: ${{ vars.KILL_SWITCH || '0' }}

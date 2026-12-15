@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anchorline Capital - News-Driven Pilot</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14213d;--mut:#6b7280;--line:#e5e7eb;--pos:#0f766e;--neg:#b91c1c;--acc:#1d4ed8}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1420;--card:#171e2e;--ink:#e6e9f2;--mut:#98a2b8;--line:#2a3347;--pos:#34d399;--neg:#f87171;--acc:#60a5fa}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+h1{font-size:18px;margin:0}main{max-width:1150px;margin:0 auto;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px;overflow-x:auto}
+.grid .card{margin:0}.k{color:var(--mut);font-size:12px}.v{font-size:22px;font-weight:600}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:500;font-size:12px}.pos{color:var(--pos)}.neg{color:var(--neg)}a{color:var(--acc)}
+h2{font-size:14px;margin:0 0 8px}input,button{font:inherit;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer;background:var(--acc);color:#fff;border:0}.mut{color:var(--mut)}
+</style></head><body>
+<header><h1>Anchorline Capital <span class="mut">- AI news-driven pilot (paper trading)</span></h1><span id="meta" class="mut"></span></header>
+<main id="app"></main>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https?:\/\//i.test(u||'')?esc(u):'#';
+const usd=n=>n==null?'-':(n<0?'-':'')+'$'+Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:2});
+const pct=n=>n==null?'-':(n>=0?'+':'')+n.toFixed(2)+'%';
+const cls=n=>n>0?'pos':n<0?'neg':'';
+const dt=s=>s?new Date(s).toLocaleString():'-';
+const kpi=(k,v,c='')=>`<div class="card"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`;
+function chart(series){
+  if(series.length<2)return '<p class="mut">NAV history will appear after the first cycles.</p>';
+  const W=1000,H=200,P=30,xs=series.map((_,i)=>P+i*(W-2*P)/(series.length-1)),ys=series.map(s=>s.equity),
+  lo=Math.min(...ys),hi=Math.max(...ys),sp=(hi-lo)||1,y=v=>H-P-(v-lo)/sp*(H-2*P);
+  const d=xs.map((x,i)=>(i?'L':'M')+x.toFixed(1)+' '+y(ys[i]).toFixed(1)).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="NAV over time"><path d="${d}" fill="none" stroke="var(--acc)" stroke-width="2"/>
+  <text x="${P}" y="14" fill="var(--mut)" font-size="12">high ${usd(hi)}</text><text x="${P}" y="${H-6}" fill="var(--mut)" font-size="12">low ${usd(lo)}</text></svg>`;
+}
+const table=(head,rows)=>`<table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${head.length}" class="mut">Nothing yet</td></tr>`}</table>`;
+function tradeRows(ts,full){
+  return ts.map(t=>[esc(t.ticker),esc(t.status),dt(t.entry_at),dt(t.exit_at),t.pnl==null?'-':`<span class="${cls(+t.pnl)}">${usd(+t.pnl)} (${pct(+t.pnl_pct)})</span>`,
+    esc(t.rationale)+(full&&t.exit_reason?` <span class="mut">[exit: ${esc(t.exit_reason)}]</span>`:'')+` <a href="${safeUrl(t.source_url)}" target="_blank" rel="noopener">source</a>`]);
+}
+function render(d){
+  const k=d.kpi,title={karthik:'Karthik - full view',anand:'Mr. Anand - portfolio summary',family:'Family office view ('+d.share+')'}[d.role];
+  $('#meta').textContent=title+' | as of '+dt(d.asOf);
+  let h=`<div class="grid">${kpi('NAV',usd(k.nav))}${kpi('Total return',pct(k.totalReturnPct),cls(k.totalReturnPct))}${kpi('Cash',usd(k.cash))}
+  ${kpi('Completed trades',k.completedTrades+' / 20')}${kpi('Open positions',k.openPositions)}${kpi('Realised P&L',usd(k.realizedPnl),cls(k.realizedPnl))}`;
+  if(d.role!=='family')h+=kpi('Win rate',k.winRatePct==null?'-':k.winRatePct.toFixed(0)+'%')+kpi('Exposure',k.exposurePct.toFixed(1)+'%')+kpi('Max drawdown',pct(k.maxDrawdownPct),cls(k.maxDrawdownPct));
+  h+=`</div><div class="card"><h2>NAV</h2>${chart(d.series)}</div>`;
+  if(d.positions)h+=`<div class="card"><h2>Positions</h2>${table(['Ticker','Value'],d.positions.map(p=>[esc(p.ticker),usd(p.value??+p.market_value)]))}</div>`;
+  if(d.role==='anand')h+=`<p class="mut">Guardrails: max 10% per stock, every position tied to a news event, exit within 3 trading days, cash buffer always held.</p>`;
+  if(d.trades){const full=d.role==='karthik';
+    h+=`<div class="card"><h2>${full?'Trade log with rationale':'Trades (share of P&L)'}</h2>${table(['Ticker','Status','Entry','Exit','P&L','Rationale / source'],tradeRows(d.trades,full))}</div>`;}
+  if(d.role==='karthik'){
+    h+=`<div class="card"><h2>Daily system running cost</h2>${table(['Day','LLM calls','Tokens','Est. LLM cost'],d.cost.map(c=>[c.day,c.calls,c.tokens.toLocaleString(),'$'+c.cost.toFixed(4)]))}
+    <p class="mut">API calls: ${d.api.slice(0,8).map(a=>esc(a.day)+' '+esc(a.provider)+' '+a.calls).join(' | ')}</p></div>
+    <div class="card"><h2>Active rule overrides</h2>${table(['Rule','Value','Updated'],d.rules.map(r=>[esc(r.key),esc(JSON.stringify(r.value)),dt(r.updated_at)]))}</div>
+    <div class="card"><h2>Override email audit log</h2>${table(['Received','Sender','Subject','Status','Detail'],d.overrides.map(o=>[dt(o.received_at),esc(o.sender),esc(o.subject),esc(o.status),esc(o.reason||JSON.stringify(o.parsed||{}))]))}</div>
+    <div class="card"><h2>Source trust</h2>${table(['Source','Trust','W','L'],d.trust.map(s=>[esc(s.source),(+s.trust).toFixed(3),s.wins,s.losses]))}</div>
+    <div class="card"><h2>Why items were (not) traded</h2>${table(['Outcome','Count'],Object.entries(d.reasons).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[esc(k),v]))}</div>
+    <div class="card"><h2>Worker health</h2>${table(['Heartbeat','OK','Note'],d.heartbeats.map(x=>[dt(x.ts),x.ok?'yes':'<b class="neg">NO</b>',esc(x.note)]))}
+    <p class="mut">Reports sent: ${d.reports.map(r=>esc(r.day)).join(', ')||'none yet'}</p></div>`;}
+  app.innerHTML=h;
+}
+async function load(t){
+  const r=await fetch('/api/data?t='+encodeURIComponent(t)),j=await r.json();
+  if(!r.ok){app.innerHTML=`<div class="card"><p class="neg">${esc(j.error)}</p></div>`;login();return}
+  history.replaceState(null,'','?t='+encodeURIComponent(t));render(j);
+}
+function login(){app.insertAdjacentHTML('beforeend',`<div class="card"><h2>Enter your view passcode</h2><form id="f"><input id="t" type="password" placeholder="Passcode" autofocus> <button>Open</button></form></div>`);
+  $('#f').onsubmit=e=>{e.preventDefault();load($('#t').value)}}
+const t=new URLSearchParams(location.search).get('t');
+t?load(t):login();
+setInterval(()=>{const q=new URLSearchParams(location.search).get('t');if(q&&document.visibilityState==='visible')load(q)},60000);
+</script></body></html>
