@@ -70,7 +70,7 @@ def exit_reason(entry_day, today, cal, hold_days, *, past_exit_time, window_end=
     return None
 
 
-def update_trust(old, pnl_pct, lr=0.2):
+def update_trust(old, pnl_pct, lr=0.3):
     """EMA toward an outcome score: -3% -> 0.0, 0% -> 0.5, +3% -> 1.0."""
     outcome = min(1.0, max(0.0, 0.5 + pnl_pct / 6.0))
     return round(min(1.0, max(0.0, (1 - lr) * old + lr * outcome)), 4)
