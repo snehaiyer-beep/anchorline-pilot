@@ -12,6 +12,7 @@ def send(to, subject, text, html=None, in_reply_to=None):
     m = EmailMessage()
     to = ", ".join(to) if isinstance(to, (list, tuple, set)) else to
     m["From"], m["To"], m["Subject"] = env("MAIL_USER", required=True), to, subject
+    m["X-Anchorline-System"] = "1"  # lets the poller skip our own mail (reports, replies) and avoid loops
     if in_reply_to:
         m["In-Reply-To"] = m["References"] = in_reply_to
     m.set_content(text)
@@ -22,9 +23,11 @@ def send(to, subject, text, html=None, in_reply_to=None):
         s.send_message(m)
 
 
-def fetch_recent(days=3, folders=("INBOX", "[Gmail]/Spam")):
-    """Recent messages (oldest first). Spam is included so a mis-filed override is never missed."""
-    out = []
+def fetch_recent(senders, days=3, folders=("INBOX", "[Gmail]/Spam")):
+    """Recent messages whose From matches one of `senders` (oldest first). The filter runs on the
+    mail server, so other mail in the mailbox is never downloaded or stored. Spam is included so a
+    mis-filed override is not missed."""
+    out, seen = [], set()
     since = (date.today() - timedelta(days=days)).strftime("%d-%b-%Y")
     imap = imaplib.IMAP4_SSL(env("IMAP_HOST", "imap.gmail.com"))
     imap.login(env("MAIL_USER", required=True), env("MAIL_APP_PASSWORD", required=True))
@@ -32,10 +35,15 @@ def fetch_recent(days=3, folders=("INBOX", "[Gmail]/Spam")):
         for f in folders:
             if imap.select(f'"{f}"', readonly=True)[0] != "OK":
                 continue
-            _, ids = imap.search(None, "SINCE", since)
-            for i in ids[0].split():
-                _, data = imap.fetch(i, "(BODY.PEEK[])")
-                out.append(email.message_from_bytes(data[0][1]))
+            for addr in senders:
+                _, ids = imap.search(None, "SINCE", since, "FROM", f'"{addr}"')
+                for i in ids[0].split():
+                    _, data = imap.fetch(i, "(BODY.PEEK[])")
+                    m = email.message_from_bytes(data[0][1])
+                    key = m["Message-ID"] or (f, i)
+                    if key not in seen:
+                        seen.add(key)
+                        out.append(m)
     finally:
         imap.logout()
     out.sort(key=lambda m: email.utils.parsedate_to_datetime(m["Date"]).timestamp() if m["Date"] else 0)

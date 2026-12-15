@@ -102,3 +102,18 @@ def test_override_from_opted_in_extra_sender_is_applied(monkeypatch):
     monkeypatch.setattr(llm, "parse_override", lambda *_: {"set": {"trading_paused": True}})
     overrides.process(db, [mail("tester@x.org", "pause", mid="<2@x>")], [ALLOWED, "tester@x.org"], reply=lambda *a, **k: None)
     assert db.t["overrides"][0]["status"] == "applied"
+
+
+def test_own_system_mail_is_ignored_to_prevent_loops(monkeypatch):
+    db = FakeDB()
+    m = mail(ALLOWED, "Total return +0.0%, set max position to 1%", mid="<own@x>")
+    m["X-Anchorline-System"] = "1"
+    sent = run(db, m, {"set": {"max_position_pct": 0.01}}, monkeypatch)
+    assert not db.t.get("overrides") and not db.t.get("active_rules") and not sent
+
+
+def test_other_senders_store_no_subject_or_body(monkeypatch):
+    db = FakeDB()
+    run(db, mail("someone@school.edu", "private body text", subj="private subject"), {}, monkeypatch)
+    row = db.t["overrides"][0]
+    assert row["sender"] == "@school.edu" and "subject" not in row and "body" not in row

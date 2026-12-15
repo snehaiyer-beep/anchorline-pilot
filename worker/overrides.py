@@ -64,14 +64,17 @@ def process(db, msgs, allowed, reply=mailer.send):
     seen = {r["message_id"] for r in db.select("overrides", select="message_id")}
     done = []
     for m in msgs:
-        mid = (m["Message-ID"] or "").strip() or hashlib.sha1(bytes(str(m["Date"]) + str(m["Subject"]), "utf8")).hexdigest()
+        if m["X-Anchorline-System"]:
+            continue  # our own report/reply landed back in the inbox
+        mid =(m["Message-ID"] or "").strip() or hashlib.sha1(bytes(str(m["Date"]) + str(m["Subject"]), "utf8")).hexdigest()
         if mid in seen:
             continue
         sender, subj, body = parseaddr(m["From"] or "")[1].lower(), (m["Subject"] or "")[:200], body_text(m)
         base = {"message_id": mid, "sender": sender, "subject": subj, "body": body[:2000]}
         if not sender_allowed(m["From"], allowed):
-            db.insert("overrides", base | {"status": "quarantined", "reason": "sender_not_allowed", "body": body[:300]},
-                      on_conflict="message_id", ignore=True)
+            # privacy: keep only the sender's domain, never the subject or body of other people's mail
+            db.insert("overrides", {"message_id": mid, "sender": "@" + sender.split("@")[-1], "status": "quarantined",
+                                    "reason": "sender_not_allowed"}, on_conflict="message_id", ignore=True)
             continue
         ok, detail = auth_check(m)
         if not ok:
@@ -110,4 +113,5 @@ def process(db, msgs, allowed, reply=mailer.send):
 
 
 def poll(db):
-    return process(db, mailer.fetch_recent(), allowed_senders(db))
+    allowed = allowed_senders(db)
+    return process(db, mailer.fetch_recent(allowed), allowed)
