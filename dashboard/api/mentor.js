@@ -18,8 +18,6 @@ const sb = (path, opts = {}) =>
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
-  if (!process.env.KARTHIK_TOKEN || req.query.t !== process.env.KARTHIK_TOKEN)
-    return res.status(401).json({ error: "only the Karthik view can change mentor access" });
   try {
     const b = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const email = String(b.email || "").trim().toLowerCase();

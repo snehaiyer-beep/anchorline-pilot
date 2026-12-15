@@ -26,8 +26,9 @@ const maxDrawdown = (series) => {
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const role = roleFor(req.query.t);
-  if (!role) return res.status(401).json({ error: "invalid passcode" });
+  // No passcode: the view is picked by ?role= (default karthik). Old ?t= links keep working.
+  const want = String(req.query.role || "").toLowerCase();
+  const role = roleFor(req.query.t) || (["karthik", "anand", "family"].includes(want) ? want : "karthik");
   try {
     const [snaps, trades, positions] = await Promise.all([
       sb("account_snapshots?select=ts,equity,cash&order=ts.asc&limit=2000"),
