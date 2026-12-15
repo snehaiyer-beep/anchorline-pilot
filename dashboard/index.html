@@ -131,32 +131,6 @@ function system(d){
   <div class="card"><h2>Worker health</h2>${table(['Heartbeat','OK','Note'],d.heartbeats.slice(0,15).map(x=>[dt(x.ts),x.ok?'<span class="pill ok">ok</span>':'<span class="pill bad">failed</span>',esc(x.note)]),'No heartbeats yet.')}<p class="mut" style="margin-bottom:0">Reports sent: ${d.reports.map(r=>esc(r.day)).join(', ')||'none yet'}</p></div>`;
 }
 
-function makeDemo(){
-  const D=(day,h,m=0)=>new Date(Date.UTC(2026,11,day,h,m)).toISOString();
-  let eq=100000,series=[],r=7;const rnd=()=>(r=(r*9301+49297)%233280)/233280-.5;
-  for(const [d,h] of [[14,15],[14,17],[14,19],[14,20],[15,14],[15,16],[15,18],[15,20],[16,14],[16,16],[16,18],[16,20],[17,14],[17,16],[17,18],[17,20]]){eq+=rnd()*420+95;series.push({ts:D(d,h,30),equity:+eq.toFixed(2)})}
-  const T=(tk,st,ed,eh,xd,xh,pnl,ppct,why,src,xr)=>({ticker:tk,status:st,entry_at:D(ed,eh,45),exit_at:xd?D(xd,xh,10):null,pnl:pnl,pnl_pct:ppct,rationale:why,source:src,source_url:'#',exit_reason:xr});
-  const trades=[
-   T('ABCD','open',17,15,0,0,null,null,'Sample: beat-and-raise quarterly results, guidance lifted above consensus | 8-K earnings release','SEC 8-K',null),
-   T('EFGH','open',17,14,0,0,null,null,'Sample: FDA approval announced for lead drug | company press release','Company PR',null),
-   T('IJKL','closed',16,15,17,14,812.4,3.1,'Sample: multi-year supply contract with a large customer | company press release','Company PR','hold_limit'),
-   T('MNOP','closed',16,14,16,19,-298.5,-1.2,'Sample: analyst upgrade after channel checks | newswire','Newswire','stop_loss'),
-   T('QRST','closed',15,15,16,18,505.2,2.0,'Sample: share buyback programme announced | 8-K','SEC 8-K','hold_limit'),
-   T('UVWX','closed',15,14,17,15,1102.7,4.4,'Sample: acquisition of a smaller rival at a premium | newswire','Newswire','hold_limit'),
-   T('YZAB','closed',14,15,15,19,-412.0,-1.6,'Sample: contract win reported by trade press | trade press','Trade press','stop_loss'),
-   T('CDEF','closed',14,14,15,15,386.9,1.5,'Sample: upbeat preliminary revenue update | company press release','Company PR','hold_limit')];
-  return {demo:true,role:'karthik',asOf:new Date().toISOString(),share:'1/14',
-   kpi:{nav:eq,cash:eq-19800,totalReturnPct:(eq/100000-1)*100,realizedPnl:2096.7,completedTrades:6,openPositions:2,winRatePct:66.7,exposurePct:19.8,maxDrawdownPct:-0.62},
-   series,positions:[{ticker:'ABCD',value:9900},{ticker:'EFGH',value:9900}],trades,
-   news:[{ticker:'ABCD',status:'new',headline:'Sample: ABCD lifts full-year guidance after strong quarter',source:'SEC 8-K',published_at:D(17,13,50),url:'#'},{ticker:'WXYZ',status:'filtered',reason:'no_catalyst',headline:'Sample: WXYZ to present at an investor conference',source:'Newswire',published_at:D(17,13,5),url:'#'},{ticker:'LMNO',status:'filtered',reason:'low_liquidity',headline:'Sample: LMNO announces distribution agreement',source:'Company PR',published_at:D(17,12,40),url:'#'}],
-   reasons:{'traded':6,'filtered: no_catalyst':41,'filtered: low_liquidity':9,'filtered: already_held':3,'filtered: low_source_trust':2},
-   trust:[{source:'SEC 8-K',trust:.71,wins:3,losses:0},{source:'Company PR',trust:.58,wins:2,losses:0},{source:'Newswire',trust:.52,wins:1,losses:1},{source:'Trade press',trust:.38,wins:0,losses:1}],
-   cost:[{day:'2026-12-17',calls:38,tokens:41200,cost:.0214},{day:'2026-12-16',calls:44,tokens:47800,cost:.0251},{day:'2026-12-15',calls:41,tokens:44100,cost:.0232}],
-   api:[{day:'2026-12-17',provider:'alpaca',calls:310},{day:'2026-12-17',provider:'gemini',calls:38}],
-   rules:[{key:'max_position_pct',value:0.05,updated_at:D(16,16)},{key:'hold_days',value:2,updated_at:D(16,16)}],
-   overrides:[{received_at:D(16,16),sender:'karthik (sample)',subject:'Sample: be more careful',status:'applied',reason:'max position 5%, hold 2 days'},{received_at:D(16,17),sender:'karthik (sample)',subject:'Sample: go all in',status:'rejected',reason:'out of bounds: max position 25% exceeds the 10% hard limit'}],
-   heartbeats:[{ts:new Date().toISOString(),ok:true,note:'sample'}],reports:[{day:'2026-12-16'},{day:'2026-12-15'}],extra:[]};
-}
 function render(d){
   DATA=d;const names={karthik:'Karthik · full view',anand:'Mr Anand · summary',family:'Family view · '+(d.share||'')};
   $('#role').textContent=names[d.role];$('#meta').textContent='Updated '+ago(d.asOf);
@@ -167,7 +141,7 @@ function render(d){
   let h=tabs.length>1?`<nav class="tabs" role="tablist">${tabs.map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${k===TAB}">${n}</button>`).join('')}</nav>`:'';
   h+=TAB==='trades'&&d.role==='karthik'?tradesTab(d):TAB==='learning'&&d.role==='karthik'?reasoning(d):TAB==='system'&&d.role==='karthik'?system(d):overview(d);
   h+=`<div class="foot">Paper trading only · no real money · not investment advice</div>`;
-  if(d.demo)h='<div class="card" style="background:var(--warnbg);border-color:var(--warn);color:var(--warn)"><b>SAMPLE DATA - illustrative only.</b> These are not real trades, prices or news. The live view uses your private link.</div>'+h;
+  if(d.demo)h='<div class="card" style="background:var(--warnbg);border-color:var(--warn);color:var(--warn)"><b>SIMULATION - not the live account.</b> '+esc(d.demoNote||'')+'</div>'+h;
   app.innerHTML=h;hover(d.series||[]);
   app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;render(DATA)});
   if(d.role==='karthik'&&$('#mf')&&!d.demo){
@@ -185,6 +159,6 @@ async function load(t){
 }
 function login(){app.insertAdjacentHTML('beforeend',`<div class="card"><h2>Enter your view passcode</h2><form id="f"><input id="t" type="password" placeholder="Passcode" autofocus> <button class="pri">Open</button></form></div>`);
   $('#f').onsubmit=e=>{e.preventDefault();load($('#t').value)}}
-new URLSearchParams(location.search).get('demo')==='1'?render(makeDemo()):token()?load(token()):login();
+new URLSearchParams(location.search).get('demo')==='1'?fetch('demo-data.json').then(r=>r.json()).then(j=>{j.asOf=j.asOf;render(j)}).catch(()=>{app.innerHTML=empty('Demo data unavailable')}):token()?load(token()):login();
 setInterval(()=>{if(token()&&!DATA?.demo&&document.visibilityState==='visible'&&!document.activeElement?.matches('input'))load(token())},60000);
 </script></body></html>

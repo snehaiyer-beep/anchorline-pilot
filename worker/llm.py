@@ -38,25 +38,40 @@ def cost_usd(tin, tout):
     return round(tin * C.PRICE_IN_PER_M / 1e6 + tout * C.PRICE_OUT_PER_M / 1e6, 6)
 
 
+FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]  # free-tier quota is per model per day
+
+
+def _body(system, prompt, schema, model):
+    gc = {"temperature": 0, "maxOutputTokens": 800, "responseMimeType": "application/json", "responseSchema": schema}
+    if "lite" not in model:  # lite models reject thinkingBudget=0
+        gc["thinkingConfig"] = {"thinkingBudget": 0}
+    return {"systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": gc}
+
+
 def call(db, system, prompt, schema, kind):
     key = C.env("GEMINI_API_KEY", required=True)
-    body = {"systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0, "maxOutputTokens": 800,
-                                 "responseMimeType": "application/json", "responseSchema": schema,
-                                 "thinkingConfig": {"thinkingBudget": 0}}}
-    r = req("POST", URL.format(m=C.GEMINI_MODEL), "gemini", headers={"x-goog-api-key": key}, json=body)
-    if r.status_code != 200:
-        raise RuntimeError(f"gemini {r.status_code}: {r.text[:200]}")
-    j = r.json()
-    u = j.get("usageMetadata", {})
-    tin, tout = u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0)
-    record_usage(db, kind, tin, tout)
-    return json.loads(j["candidates"][0]["content"]["parts"][0]["text"])
+    models = [C.GEMINI_MODEL] + [m for m in C.env("GEMINI_FALLBACKS", ",".join(FALLBACK_MODELS)).split(",")
+                                 if m and m != C.GEMINI_MODEL]
+    last = ""
+    for model in models:
+        r = req("POST", URL.format(m=model), "gemini", headers={"x-goog-api-key": key},
+                json=_body(system, prompt, schema, model))
+        if r.status_code in (429, 503, 404):  # quota exhausted / overloaded / retired: try the next model
+            last = f"{model} {r.status_code}"
+            continue
+        if r.status_code != 200:
+            raise RuntimeError(f"gemini {model} {r.status_code}: {r.text[:200]}")
+        j = r.json()
+        u = j.get("usageMetadata", {})
+        tin, tout = u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0)
+        record_usage(db, kind, tin, tout, model)
+        return json.loads(j["candidates"][0]["content"]["parts"][0]["text"])
+    raise RuntimeError(f"gemini: all models unavailable ({last})")
 
 
-def record_usage(db, kind, tin, tout):
-    db.insert("llm_usage", {"kind": kind, "model": C.GEMINI_MODEL, "tokens_in": tin, "tokens_out": tout,
+def record_usage(db, kind, tin, tout, model=None):
+    db.insert("llm_usage", {"kind": kind, "model": model or C.GEMINI_MODEL, "tokens_in": tin, "tokens_out": tout,
                             "cost_usd": cost_usd(tin, tout)})
 
 
