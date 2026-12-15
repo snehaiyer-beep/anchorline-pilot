@@ -38,7 +38,7 @@ def test_report_lists_trades_with_source_links():
 
 def test_report_with_no_news_at_all():
     _, text, _ = report.build(base(n_articles=0, article_reasons={}))
-    assert "No qualifying news" in text
+    assert "No news or filings were screened" in text
 
 
 def test_prefilter_and_dedupe():

@@ -44,7 +44,8 @@ def no_trade_reason(d):
         return None
     r = d["article_reasons"]
     if not d["n_articles"]:
-        return "No qualifying news or filings were ingested in the last 24 hours."
+        return ("No news or filings were screened in the last 24 hours: the system only ingests and trades while "
+                "the US market is open, and no trading session has run since the last report.")
     top = sorted(r.items(), key=lambda kv: -kv[1])[:4]
     why = ", ".join(f"{n} x {k.replace(':', ' / ')}" for k, n in top)
     return (f"No trade was opened. {d['n_articles']} items were screened; none passed every gate "
