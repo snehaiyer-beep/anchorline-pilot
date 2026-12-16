@@ -18,3 +18,4 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: String(e.message || e) });
   }
 };
+// rebuilt 2026-12-16T05:02:13Z to pick up env vars
